@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mission Spatiale — Contrôle d'atterrissage 2D</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">🚀</span>
+        <div>
+          <h1>Mission Spatiale — Centre de Contrôle</h1>
+          <p class="brand-sub">420-555-AL-A26 • Travail Certificatif • Simulateur d'atterrissage 2D</p>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span id="pill-ble" class="pill pill-muted">BLE : Hors ligne</span>
+        <span id="pill-etat" class="pill pill-info">État : Inactif</span>
+        <span id="pill-danger" class="pill pill-ok">Alerte : Nominal</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    
+    <section class="panel panel-viewport">
+      <div class="panel-header">
+        <h2>Trajectoire &amp; Zone d'opération</h2>
+        <div class="mission-actions">
+          <button id="btn-demarrer" type="button" class="btn btn-primary">
+            Démarrer la mission
+          </button>
+          <button id="btn-abandonner" type="button" class="btn btn-danger" disabled>
+            Abandonner
+          </button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="mission-canvas" width="840" height="480" aria-label="Graphe 2D de trajectoire de la navette"></canvas>
+        <div id="resultat-banner" class="resultat-banner hidden" role="status"></div>
+      </div>
+
+      <div class="telemetry-grid" aria-label="Télémétrie en direct">
+        <div class="metric">
+          <span class="metric-label">Altitude (Y)</span>
+          <strong id="tel-alt" class="metric-val mono">80.0 m</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Position X / Cible</span>
+          <strong id="tel-pos" class="metric-val mono">0.0 / 0.0 m</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Vitesse verticale (Vy)</span>
+          <strong id="tel-vy" class="metric-val mono">0.0 m/s</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Vitesse latérale (Vx)</span>
+          <strong id="tel-vx" class="metric-val mono">0.0 m/s</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Inclinaison (Roll)</span>
+          <strong id="tel-roll" class="metric-val mono">0.0°</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Score (écart cible)</span>
+          <strong id="tel-score" class="metric-val mono">—</strong>
+        </div>
+      </div>
+
+      <div class="fuel-bar-box">
+        <div class="fuel-bar-head">
+          <span>Carburant restant</span>
+          <strong id="tel-fuel-txt" class="mono">100.0%</strong>
+        </div>
+        <div class="fuel-track">
+          <div id="tel-fuel-fill" class="fuel-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="manual-controls">
+        <div class="manual-info">
+          <strong>Pilotage de secours (sans BLE)</strong>
+          <span>Flèches <kbd>←</kbd>/<kbd>→</kbd> ou <kbd>A</kbd>/<kbd>D</kbd> (inclinaison), <kbd>Espace</kbd> (propulseurs), <kbd>R</kbd> (0°)</span>
+        </div>
+        <div class="manual-buttons">
+          <button id="btn-roll-left" type="button" class="btn btn-secondary btn-sm">⟲ -10°</button>
+          <button id="btn-roll-zero" type="button" class="btn btn-secondary btn-sm">0°</button>
+          <button id="btn-roll-right" type="button" class="btn btn-secondary btn-sm">+10° ⟳</button>
+          <button id="btn-thruster" type="button" class="btn btn-accent btn-sm">🔥 Propulseur (Maintenir)</button>
+        </div>
+      </div>
+    </section>
+
+    
+    <aside class="panel panel-config">
+      <div class="panel-header">
+        <h2>Configuration de mission</h2>
+      </div>
+      <p id="config-error" class="error-box hidden" role="alert"></p>
+      <form id="form-parametres" class="config-form">
+        <div class="form-row">
+          <label for="param-gravite">Gravité (m/s²)</label>
+          <input id="param-gravite" name="gravite" type="number" step="0.1" min="0.5" max="15" value="{{ etat_initial.parametres.gravite }}">
+        </div>
+        <div class="form-row">
+          <label for="param-poussee">Poussée max (m/s²)</label>
+          <input id="param-poussee" name="poussee_max" type="number" step="0.5" min="1" max="30" value="{{ etat_initial.parametres.poussee_max }}">
+        </div>
+        <div class="form-row">
+          <label for="param-hauteur">Hauteur départ (m)</label>
+          <input id="param-hauteur" name="hauteur_depart" type="number" step="5" min="10" max="400" value="{{ etat_initial.parametres.hauteur_depart }}">
+        </div>
+        <div class="form-row">
+          <label for="param-carburant">Carburant initial</label>
+          <input id="param-carburant" name="carburant_initial" type="number" step="5" min="1" max="1000" value="{{ etat_initial.parametres.carburant_initial }}">
+        </div>
+        <div class="form-row">
+          <label for="param-seuil">Seuil atterrissage |Vy| (m/s)</label>
+          <input id="param-seuil" name="vitesse_seuil_atterrissage" type="number" step="0.1" min="0.5" max="15" value="{{ etat_initial.parametres.vitesse_seuil_atterrissage }}">
+        </div>
+        <div class="form-row">
+          <label for="param-vasc">Vitesse ascension max (m/s)</label>
+          <input id="param-vasc" name="v_ascension_max" type="number" step="0.5" min="1" max="40" value="{{ etat_initial.parametres.v_ascension_max }}">
+        </div>
+        <div class="form-row">
+          <label for="param-vdesc">Vitesse descente max (m/s)</label>
+          <input id="param-vdesc" name="v_descente_max" type="number" step="0.5" min="1" max="40" value="{{ etat_initial.parametres.v_descente_max }}">
+        </div>
+        <div class="form-row">
+          <label for="param-vlat">Vitesse latérale max (m/s)</label>
+          <input id="param-vlat" name="v_laterale_max" type="number" step="0.5" min="1" max="40" value="{{ etat_initial.parametres.v_laterale_max }}">
+        </div>
+        <div class="form-row">
+          <label for="param-frein">Ralentissement horiz. (m/s²)</label>
+          <input id="param-frein" name="taux_ralentissement_horiz" type="number" step="0.1" min="0" max="10" value="{{ etat_initial.parametres.taux_ralentissement_horiz }}">
+        </div>
+      </form>
+      <div class="active-params-box">
+        <h3>Paramètres de la mission actuelle</h3>
+        <p id="active-params-summary" class="mono small-muted">—</p>
+      </div>
+    </aside>
+
+    
+    <section class="panel panel-history">
+      <div class="panel-header">
+        <h2>Historique des missions</h2>
+        <span id="history-count" class="small-muted">0 mission(s)</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Horodatage</th>
+              <th>Issue</th>
+              <th>Score (écart)</th>
+              <th>Cible / Finale X</th>
+              <th>Vy impact</th>
+              <th>Carburant</th>
+              <th>Durée</th>
+              <th>Raison</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody">
+            <tr>
+              <td colspan="8" class="empty-cell">Aucune mission terminée pour le moment.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
